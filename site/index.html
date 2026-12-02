@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LADA Vesta SW — можно, а зачем</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="Концепт-сайт Lada Vesta SW: хук-ролик переходит в 3D-сцену, камера облетает машину по скроллу, допы отвечают «Можно. А зачем?».">
+<meta name="theme-color" content="#060607">
+<link rel="icon" href="data:,">
+<!-- Концепт по мотивам LUSTRE (smirnov-artur.github.io/demo/lustre-detailing): та же механика сцены и вёрстки.
+     Модель: «Lada Vesta SW NG» by S.K., Sketchfab, CC BY 4.0 — материалы заменены, номер заменён. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;600;700;800;900&family=Golos+Text:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js">
+<link rel="preload" href="m/vesta.glb" as="fetch" crossorigin>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/",
+  "lenis": "https://cdn.jsdelivr.net/npm/lenis@1.3.26/dist/lenis.mjs"
+} }
+</script>
+<style>
+:root{--bg:#060607;--ink:#ECE8DF;--mute:#8E8B84;--line:rgba(236,232,223,.14);--red:#ff2a2a;--pad:clamp(18px,3.2vw,44px);
+  --wide:'Unbounded',system-ui,sans-serif;--text:'Golos Text',system-ui,sans-serif;--mono:'JetBrains Mono',ui-monospace,monospace}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--bg);color:var(--ink);-webkit-text-size-adjust:100%}
+html.lenis,html.lenis body{height:auto}
+html.lenis-stopped{overflow:clip}
+body{font-family:var(--text);font-size:16px;line-height:1.5;overflow-x:clip}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:0;touch-action:pan-y}
+/* зерно плёнки поверх всего */
+.grain{position:fixed;inset:-50%;z-index:30;pointer-events:none;opacity:.045;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation:grain 2.4s steps(10) infinite}
+@keyframes grain{0%{transform:translate(0,0)}20%{transform:translate(-4%,3%)}40%{transform:translate(3%,-5%)}60%{transform:translate(-6%,-2%)}80%{transform:translate(5%,4%)}100%{transform:translate(0,0)}}
+
+/* загрузка: красная полоса, как светодиоды на полу в хуке */
+.load{position:fixed;inset:0;z-index:40;background:#000;display:grid;place-items:center;transition:opacity .6s ease,visibility 0s .6s}
+.load .t{width:min(300px,60vw);height:1px;background:rgba(255,255,255,.08);position:relative;overflow:visible;transition:opacity .4s}
+.load .t i{position:absolute;inset:0;transform-origin:0 50%;transform:scaleX(var(--p,0));background:var(--red);box-shadow:0 0 14px 2px rgba(255,42,42,.75);transition:transform .3s}
+.load span{position:absolute;margin-top:34px;font:500 10px/1 var(--mono);letter-spacing:.3em;color:var(--mute);transition:opacity .4s}
+.load .start{position:absolute;display:grid;justify-items:center;gap:18px;opacity:0;visibility:hidden;transition:opacity .6s}
+.load.ready .t,.load.ready span{opacity:0}
+.load.ready .start{opacity:1;visibility:visible}
+.start .play{display:inline-flex;align-items:center;gap:14px;padding:16px 26px 16px 18px;border-radius:999px;background:var(--ink);color:#0a0a0a;font:600 14px/1 var(--text);transition:transform .3s}
+.start .play:hover{transform:scale(1.04)}
+.start .play i{width:28px;height:28px;border-radius:50%;background:#0a0a0a;display:grid;place-items:center}
+.start .play i::after{content:"";border-left:8px solid var(--ink);border-top:5px solid transparent;border-bottom:5px solid transparent;margin-left:2px}
+.start .mute{font:500 10px/1 var(--mono);letter-spacing:.24em;text-transform:uppercase;color:var(--mute);transition:color .2s}
+.start .mute:hover{color:var(--ink)}
+.go .load{opacity:0;visibility:hidden}
+
+/* хук: ролик поверх сцены, в конце растворяется в первом ракурсе */
+.hook{position:fixed;inset:0;z-index:35;background:#000;transition:opacity 1.4s ease,visibility 0s 1.4s}
+.hook video{width:100%;height:100%;object-fit:cover;display:block}
+.hook .skip{position:absolute;right:var(--pad);bottom:calc(var(--pad) + env(safe-area-inset-bottom));font:500 10px/1 var(--mono);letter-spacing:.24em;text-transform:uppercase;color:var(--mute);
+  padding:11px 16px;border:1px solid var(--line);border-radius:999px;background:rgba(10,10,12,.46);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);transition:color .2s,border-color .2s}
+.hook .skip:hover{color:var(--ink);border-color:rgba(236,232,223,.4)}
+.hook .bar{position:absolute;left:0;bottom:0;height:2px;width:100%;transform-origin:0 50%;transform:scaleX(var(--p,0));background:var(--red);box-shadow:0 0 10px rgba(255,42,42,.7)}
+.hook.out{opacity:0;visibility:hidden;pointer-events:none}
+.hook[hidden]{display:none}
+
+/* шапка */
+.nav{position:fixed;top:16px;left:50%;transform:translate(-50%,-160%);z-index:20;display:flex;align-items:center;gap:22px;
+  padding:12px 18px 12px 22px;border:1px solid var(--line);border-radius:999px;background:rgba(10,10,12,.46);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  font-size:13px;white-space:nowrap;transition:transform 1s cubic-bezier(.2,.8,.2,1) 1.9s}
+.go.played .nav{transform:translate(-50%,0)}
+.nav b{font:800 13px/1 var(--wide);letter-spacing:.08em}
+.snd{display:inline-flex;align-items:center;gap:3px;height:16px;color:var(--mute);transition:color .2s}
+.snd span{margin-left:7px;font:500 10px/1 var(--mono);letter-spacing:.2em;text-transform:uppercase}
+.snd[aria-pressed=false] span{text-decoration:line-through}
+.snd i{width:2px;height:100%;background:currentColor;transform-origin:50% 100%;transform:scaleY(.3);transition:transform .3s}
+.snd[aria-pressed=true]{color:var(--ink)}
+.snd[aria-pressed=true] i{animation:eq 1s ease-in-out infinite}
+.snd[aria-pressed=true] i:nth-child(2){animation-delay:-.4s}.snd[aria-pressed=true] i:nth-child(3){animation-delay:-.7s}
+@keyframes eq{0%,100%{transform:scaleY(.3)}50%{transform:scaleY(1)}}
+
+main{position:relative;z-index:10}
+section{position:relative}
+.hero{height:100vh;height:100svh;pointer-events:none}
+.cue{position:absolute;left:50%;bottom:calc(var(--pad) + 4px);transform:translateX(-50%);font:500 10px/1 var(--mono);letter-spacing:.3em;color:var(--mute);text-transform:uppercase;white-space:nowrap}
+.cue::after{content:"";display:block;width:1px;height:34px;margin:12px auto 0;background:linear-gradient(var(--ink),transparent);animation:cue 1.8s ease-in-out infinite;transform-origin:top}
+@keyframes cue{0%{transform:scaleY(0)}50%{transform:scaleY(1)}100%{transform:scaleY(1);opacity:0}}
+
+/* разделы */
+.svc{height:150vh}
+.card{position:sticky;top:15vh;width:min(470px,36vw);margin-left:var(--pad);padding:28px 0}
+.svc.right .card{margin-left:auto;margin-right:var(--pad)}
+.k{display:flex;gap:14px;align-items:center;font:500 11px/1 var(--mono);letter-spacing:.2em;color:var(--mute);text-transform:uppercase}
+.k::after{content:"";flex:1;height:1px;background:var(--line)}
+.card h2{margin:22px 0 6px;font:800 clamp(28px,2.7vw,44px)/1 var(--wide);letter-spacing:-.015em;text-transform:uppercase}
+
+/* цвета */
+.sw{display:flex;flex-wrap:wrap;gap:10px;margin:26px 0 20px}
+.sw button{display:flex;align-items:center;gap:10px;padding:7px 14px 7px 7px;border:1px solid var(--line);border-radius:999px;font-size:13px;color:#C9C5BC;transition:border-color .3s,background .3s,color .3s}
+.sw button i{width:26px;height:26px;border-radius:50%;background:var(--c);box-shadow:inset 0 -6px 10px rgba(0,0,0,.35),inset 0 5px 8px rgba(255,255,255,.35)}
+.sw button[aria-pressed=true]{border-color:var(--ink);background:rgba(236,232,223,.08);color:var(--ink)}
+
+/* допы: названия, подсветка, машина отвечает */
+.dops{height:160vh}
+.dops .card{top:12vh}
+.opts{list-style:none;margin:24px 0 20px;border-top:1px solid var(--line)}
+.opts li{border-bottom:1px solid var(--line)}
+.opts button{position:relative;width:100%;display:grid;grid-template-columns:34px 1fr auto;align-items:center;gap:12px;padding:13px 4px;text-align:left;overflow:hidden;isolation:isolate}
+.opts button::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(236,232,223,.12),rgba(236,232,223,.02));transform:scaleX(0);transform-origin:0 50%;transition:transform .45s cubic-bezier(.2,.8,.2,1)}
+.opts .n{font:400 11px/1 var(--mono);color:var(--mute);transition:color .3s}
+.opts .t{font:600 15px/1.25 var(--wide);letter-spacing:-.005em;color:#C9C5BC;transition:color .3s,transform .45s cubic-bezier(.2,.8,.2,1)}
+.opts .q{font:500 10px/1 var(--mono);letter-spacing:.18em;text-transform:uppercase;color:var(--mute);opacity:0;transform:translateX(8px);transition:opacity .3s,transform .45s cubic-bezier(.2,.8,.2,1)}
+.opts .q::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--hc,#ffb070);box-shadow:0 0 10px var(--hc,#ffb070);margin-right:9px;vertical-align:1px}
+.opts button:is(:hover,:focus-visible,.on)::before{transform:scaleX(1)}
+.opts button:is(:hover,:focus-visible,.on) .t{color:var(--ink);transform:translateX(6px)}
+.opts button:is(:hover,:focus-visible,.on) .n{color:var(--hc,#ffb070)}
+.opts button:is(:hover,:focus-visible,.on) .q{opacity:1;transform:none}
+.opts button:focus-visible{outline:1px solid var(--ink);outline-offset:-1px}
+
+/* бегущая строка: контурные буквы, красные точки */
+.band{padding:9vh 0;overflow:hidden;white-space:nowrap;pointer-events:none}
+.band div{display:inline-block;font:900 clamp(54px,9.5vw,170px)/1 var(--wide);text-transform:uppercase;
+  color:transparent;-webkit-text-stroke:1px rgba(236,232,223,.4);will-change:transform}
+.band div span{color:var(--red);-webkit-text-stroke:0}
+
+/* слова реплики у курсора */
+.pop{position:fixed;left:0;top:0;z-index:25;pointer-events:none;max-width:80vw;text-align:center;font:900 clamp(19px,3.2vw,52px)/1.02 var(--wide);text-transform:uppercase;letter-spacing:-.01em;
+  color:var(--c);text-shadow:0 0 28px color-mix(in srgb,var(--c) 55%,transparent),0 3px 0 rgba(0,0,0,.45);
+  transform:translate(-50%,-50%) rotate(var(--r)) scale(.2);opacity:0;animation:pop 1.3s cubic-bezier(.2,.9,.3,1) forwards}
+@keyframes pop{
+  0%{transform:translate(-50%,-50%) rotate(var(--r)) scale(.72);opacity:0}
+  14%{transform:translate(-50%,-50%) rotate(var(--r)) scale(1.03);opacity:1}
+  24%{transform:translate(-50%,-50%) rotate(var(--r)) scale(1)}
+  72%{transform:translate(-50%,-58%) rotate(var(--r)) scale(1);opacity:1}
+  100%{transform:translate(-50%,-90%) rotate(var(--r)) scale(.94);opacity:0}}
+@media (prefers-reduced-motion:reduce){.pop{animation:popc 1.3s linear forwards;transform:translate(-50%,-50%) rotate(var(--r))}
+  @keyframes popc{0%,100%{opacity:0}10%,75%{opacity:1}}}
+
+/* демо для записи: нарисованный курсор, отсчёт, затемнение в конце */
+html.demo,html.demo *{cursor:none!important}
+html.demo{scrollbar-width:none}html.demo::-webkit-scrollbar{display:none}
+html.demo .hook .skip,html.demo .hook .bar{display:none}
+.vcur{position:fixed;left:0;top:0;z-index:45;pointer-events:none;width:24px;height:26px;margin:-2px 0 0 -3px;opacity:0;transition:opacity .6s ease;will-change:transform;filter:drop-shadow(0 3px 8px rgba(0,0,0,.55))}
+.vcur.on{opacity:1}
+.vcur svg{display:block;width:100%;height:100%;transform-origin:3px 2px;transition:transform .14s ease}
+.vcur.down svg{transform:scale(.84)}
+.vcur::after{content:"";position:absolute;left:3px;top:2px;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;border:1.5px solid rgba(255,255,255,.85);opacity:0;transform:scale(.3)}
+.vcur.tap::after{animation:tap .6s cubic-bezier(.2,.8,.3,1)}
+@keyframes tap{0%{opacity:.9;transform:scale(.3)}100%{opacity:0;transform:scale(1.25)}}
+.cd{position:fixed;inset:0;z-index:50;display:grid;place-items:center;pointer-events:none;font:900 clamp(120px,20vw,300px)/1 var(--wide);color:var(--ink)}
+.cd span{animation:cd 1s cubic-bezier(.2,.8,.3,1) forwards}
+@keyframes cd{0%{opacity:0;transform:scale(1.2)}18%{opacity:1;transform:scale(1)}78%{opacity:1}100%{opacity:0;transform:scale(.94)}}
+.fadeout{position:fixed;inset:0;z-index:48;background:#000;opacity:0;pointer-events:none;transition:opacity 1.6s ease}
+.fadeout.on{opacity:1}
+
+/* появление слов */
+.w{display:inline-block;overflow:hidden;vertical-align:top;padding-bottom:.08em;margin-bottom:-.08em}
+.w>span{display:inline-block;transform:translateY(108%);transition:transform 1s cubic-bezier(.16,.84,.24,1) calc(var(--i,0) * 28ms)}
+.in .w>span{transform:none}
+.fade{opacity:0;transform:translateY(18px);transition:opacity .9s ease .35s,transform 1s cubic-bezier(.16,.84,.24,1) .35s}
+.in .fade,.fade.in{opacity:1;transform:none}
+
+@media (max-width:760px){
+  .nav{gap:14px;padding:10px 14px 10px 16px;top:12px}
+  .cue{display:none}
+  /* карточка стоит внизу экрана, пока секция проезжает: сверху машина */
+  .svc{height:150vh;display:flex;flex-direction:column;justify-content:flex-end}
+  .dops{height:160vh;display:flex;flex-direction:column;justify-content:flex-end}
+  .card,.svc.right .card,.dops .card{top:auto;bottom:0;position:sticky;width:auto;margin:0;padding:110px var(--pad) calc(28px + env(safe-area-inset-bottom));
+    background:linear-gradient(transparent,rgba(6,6,7,.86) 90px,rgba(6,6,7,.94))}
+  .card h2{font-size:28px;margin:16px 0 12px}
+  .card p{font-size:15px}
+  .sw{margin:18px 0 14px;gap:8px}
+  .sw button{font-size:12px;padding:5px 11px 5px 5px}
+  .sw button i{width:22px;height:22px}
+  /* допы на телефоне: две колонки, без подводки — сверху остаётся место для машины */
+  .opts .q{display:none}
+  .opts{margin:14px 0 10px;display:grid;grid-template-columns:1fr 1fr;column-gap:12px}
+  .opts button{padding:9px 2px;grid-template-columns:22px 1fr;gap:6px;min-height:52px}
+  .opts .t{font-size:11.5px}
+  .opts button:is(:hover,:focus-visible,.on) .t{transform:none}
+}
+@media (prefers-reduced-motion:reduce){.grain{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="gl" aria-hidden="true"></canvas>
+<div class="grain" aria-hidden="true"></div>
+
+<div class="hook" hidden>
+  <video src="media/hook.mp4" playsinline preload="auto"></video>
+  <button class="skip" type="button">Пропустить →</button>
+  <i class="bar"></i>
+</div>
+
+<div class="load">
+  <div class="t"><i></i></div><span>ПРОГРЕВАЕМ ДВИГАТЕЛЬ</span>
+  <div class="start">
+    <button class="play" type="button" data-sound="1"><i></i>Смотреть со звуком</button>
+    <button class="mute" type="button" data-sound="0">без звука</button>
+  </div>
+</div>
+
+<nav class="nav">
+  <b>VESTA</b>
+  <button class="snd" type="button" aria-pressed="true"><i></i><i></i><i></i><span>Звук</span></button>
+</nav>
+
+<main>
+  <section class="hero" id="top">
+    <div class="cue">Листайте</div>
+  </section>
+
+  <section class="svc right" id="colour">
+    <div class="card">
+      <div class="k fade">01 / 02 · Цвет</div>
+      <h2 data-split>Любой цвет.</h2>
+      <div class="sw fade" role="group" aria-label="Цвет"></div>
+    </div>
+  </section>
+
+  <div class="band" aria-hidden="true"><div>Можно <span>·</span> А зачем <span>·</span> Можно <span>·</span> А зачем <span>·</span></div></div>
+
+  <section class="dops" id="dops">
+    <div class="card">
+      <div class="k fade">02 / 02 · Допы</div>
+      <h2 data-split>Можно. А зачем?</h2>
+      <ul class="opts fade"></ul>
+    </div>
+  </section>
+</main>
+<!-- 3D-модель: «Lada Vesta SW NG» by S.K. (sketchfab.com/3d-models/lada-vesta-sw-ng-74d0168d94fd486889f93e7f0c6cd264), CC BY 4.0; материалы изменены, номер заменён. -->
+<script type="module" src="app.js"></script>
+</body>
+</html>

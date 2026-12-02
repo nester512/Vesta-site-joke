@@ -1,0 +1,10 @@
+# В репозитории только сайт и рендер ролика, остальное в папке — другие проекты и исходники
+/*
+!/.gitignore
+!/README.md
+!/site/
+!/render/
+
+render/node_modules/
+render/out/
+.DS_Store

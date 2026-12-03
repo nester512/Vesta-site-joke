@@ -34,6 +34,8 @@ body{font-family:var(--text);font-size:16px;line-height:1.5;overflow-x:clip}
 a{color:inherit;text-decoration:none}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 #gl{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:0;touch-action:pan-y}
+/* телефон: холст по «большому» экрану — когда Safari прячет адресную строку, сцена не перестраивается */
+@media (pointer:coarse),(max-width:760px){#gl{bottom:auto;height:100lvh}}
 /* зерно плёнки поверх всего */
 .grain{position:fixed;inset:-50%;z-index:30;pointer-events:none;opacity:.045;
   background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
@@ -59,6 +61,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 /* хук: ролик поверх сцены, в конце растворяется в первом ракурсе */
 .hook{position:fixed;inset:0;z-index:35;background:#000;transition:opacity 1.4s ease,visibility 0s 1.4s}
 .hook video{width:100%;height:100%;object-fit:cover;display:block}
+/* вертикальный экран: ролик горизонтальный — показываем целиком, а не середину */
+@media (max-aspect-ratio:1/1){.hook video{object-fit:contain}}
 .hook .skip{position:absolute;right:var(--pad);bottom:calc(var(--pad) + env(safe-area-inset-bottom));font:500 10px/1 var(--mono);letter-spacing:.24em;text-transform:uppercase;color:var(--mute);
   padding:11px 16px;border:1px solid var(--line);border-radius:999px;background:rgba(10,10,12,.46);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);transition:color .2s,border-color .2s}
 .hook .skip:hover{color:var(--ink);border-color:rgba(236,232,223,.4)}

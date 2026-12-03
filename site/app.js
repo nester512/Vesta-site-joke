@@ -302,7 +302,7 @@ scene.add(word);
 let wordTall = null;
 function buildWord(tall) {
   wordTall = tall;
-  const lines = tall ? ['VES', 'TA'] : ['VESTA'];
+  const lines = ['VESTA'];                       // и на телефоне одной строкой: «VES / TA» смотрелось криво
   const cv = document.createElement('canvas'), g = cv.getContext('2d');
   const W = 2048, font = s => `900 ${s}px Unbounded, "Arial Black", sans-serif`;
   g.font = font(100);
@@ -479,8 +479,10 @@ function popWord(t, k) {
   document.body.append(el);
   // фраза начинается справа от курсора и идёт лесенкой вниз; по реальной ширине не даём ей вылезти за край
   const w = el.offsetWidth, h = el.offsetHeight;
-  const x = clamp(ptrX + 40 + w / 2 + (k % 2) * 36 + (Math.random() - 0.5) * 20, w / 2 + 28, innerWidth - w / 2 - 28);
-  const y = clamp(ptrY - 46 + k * 58 + (Math.random() - 0.5) * 16, h / 2 + 50, innerHeight - h / 2 - 30);
+  // на телефоне палец стоит на списке — слова вылетают выше, в свободном месте под машиной, а не поверх заголовка
+  const ax = TOUCH ? innerWidth / 2 - w / 2 - 30 : ptrX, ay = TOUCH ? innerHeight * 0.46 : ptrY;
+  const x = clamp(ax + 40 + w / 2 + (k % 2) * 36 + (Math.random() - 0.5) * 20, w / 2 + 16, innerWidth - w / 2 - 16);
+  const y = clamp(ay - 46 + k * (TOUCH ? 46 : 58) + (Math.random() - 0.5) * 16, h / 2 + 50, innerHeight - h / 2 - 30);
   el.style.left = x + 'px'; el.style.top = y + 'px';
   el.addEventListener('animationend', () => el.remove());
 }
@@ -580,12 +582,19 @@ let vh = innerHeight, maxY = 1, K = [], tall = false;
 const POSE = {
   // анфас (хук) -> облёт к корме 3/4 (цвет) -> перед 3/4 (допы); последняя поза = допы, чтобы в конце страницы камера стояла
   wide: [[3.24, .05, 8.6, .78, 0, .03], [5.75, .16, 8.6, .7, -.2, 0], [8.25, .12, 10.2, .72, .2, 0], [8.25, .12, 10.2, .72, .2, 0]],
-  tall: [[3.24, .1, 7.4, .78, 0, -.02], [5.75, .18, 9.0, .7, 0, .22], [8.25, .14, 11.6, .72, 0, .2], [8.25, .14, 11.6, .72, 0, .2]],
+  tall: [[3.24, .17, 8.2, .78, 0, -.02], [5.75, .18, 8.6, .7, 0, .13], [8.25, .14, 10.0, .72, 0, .17], [8.25, .14, 10.0, .72, 0, .17]],
 };
+// высота холста на телефоне — «большой» экран (адресная строка спрятана): когда Safari прячет/показывает строку,
+// холст не меняет размер и камера не прыгает; на компьютере — просто окно
+const lvhProbe = Object.assign(document.createElement('div'), { style: 'position:fixed;top:0;height:100lvh;width:0;visibility:hidden;pointer-events:none' });
+document.body.append(lvhProbe);
+let rw = 0, rh = 0, bandW = 1;
 function layout() {
   vh = innerHeight;
-  renderer.setSize(innerWidth, innerHeight, false);
-  const asp = innerWidth / innerHeight;
+  const nw = innerWidth, nh = TOUCH ? Math.max(innerHeight, lvhProbe.offsetHeight || 0) : innerHeight;
+  if (nw !== rw || nh !== rh) { rw = nw; rh = nh; renderer.setSize(rw, rh, false); }
+  bandW = $('.band div').offsetWidth / 2 || 1;
+  const asp = rw / rh;
   tall = asp < 0.9;
   const k = tall ? Math.pow(1.6 / asp, 0.32) : 1;
   camera.aspect = asp;
@@ -600,11 +609,12 @@ function layout() {
   const p = POSE[tall ? 'tall' : 'wide'][0], back = 5.5, dist = p[2] * k + back;
   const w = 2 * dist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * asp * (tall ? 0.9 : 0.94);
   word.scale.set(w, w * word.userData.ratio, 1);
-  word.position.set(-Math.sin(p[0]) * back, tall ? 2.4 : 1.45, -Math.cos(p[0]) * back);
+  word.position.set(-Math.sin(p[0]) * back, tall ? 1.75 : 1.45, -Math.cos(p[0]) * back);
   word.rotation.y = p[0];
-  pU.uPx.value = renderer.getPixelRatio() * innerHeight / 900;
+  pU.uPx.value = renderer.getPixelRatio() * rh / 900;
 }
-addEventListener('resize', () => { if (!slow) { dpr = dprCap(); renderer.setPixelRatio(dpr); } layout(); });
+// setPixelRatio пересоздаёт буфер — только если плотность и правда поменялась (иначе мигание при каждом скрытии адресной строки)
+addEventListener('resize', () => { if (!slow) { const d = dprCap(); if (d !== dpr) { dpr = d; renderer.setPixelRatio(dpr); rw = 0; } } layout(); });
 const fontsReady = Promise.race([document.fonts.load('900 100px Unbounded').catch(() => {}), new Promise(r => setTimeout(r, 2500))]);
 layout();
 
@@ -721,7 +731,7 @@ function frame(t) {
   tgt.set(0, camS.ty, 0.1);
   camera.position.copy(tgt).addScaledVector(dir, d);
   camera.lookAt(tgt);
-  const W = innerWidth, Hh = innerHeight;
+  const W = rw, Hh = rh;
   camera.setViewOffset(W, Hh, -camS.sx * W, camS.sy * Hh, W, Hh);
 
   // полоса света: в стороне камеры, сдвиг по курсору
@@ -746,11 +756,11 @@ function frame(t) {
   if (g) U.uGlowCol.value.copy(g);
 
   // телефон: уходящая карточка гаснет, чтобы не закрывать машину, пока въезжает следующая
-  cards.forEach(c => { c.style.opacity = tall ? sstep(vh * 0.5, vh * 0.85, c.getBoundingClientRect().bottom).toFixed(3) : ''; });
+  if (tall) { const bs = cards.map(c => c.getBoundingClientRect().bottom); cards.forEach((c, j) => { c.style.opacity = sstep(vh * 0.5, vh * 0.85, bs[j]).toFixed(3); }); }
 
   sayTick();
   // бегущая строка едет вместе со скроллом
-  band.style.transform = `translate3d(${-((lenis.animatedScroll * 0.35) % (band.offsetWidth / 2))}px,0,0)`;
+  band.style.transform = `translate3d(${-((lenis.animatedScroll * 0.35) % bandW)}px,0,0)`;
 
   // если видеокарта не тянет — меньше пикселей (до двух раз)
   if (t0 !== null && ti > 0.4 && ti < 8 && slow < 2) {

@@ -105,6 +105,10 @@ section{position:relative}
 .dops{height:160vh}
 .dops .card{top:12vh}
 .opts{list-style:none;margin:24px 0 20px;border-top:1px solid var(--line)}
+.credit{padding:28px var(--pad) calc(24px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:linear-gradient(transparent,rgba(6,6,7,.72) 40%)}
+.credit p{max-width:72ch;font-size:12px;line-height:1.6;color:var(--mute)}
+.credit a{color:#C9C5BC;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px;transition:color .2s,text-decoration-color .2s}
+.credit a:hover{color:var(--ink);text-decoration-color:currentColor}
 .opts li{border-bottom:1px solid var(--line)}
 .opts button{position:relative;width:100%;display:grid;grid-template-columns:34px 1fr auto;align-items:center;gap:12px;padding:13px 4px;text-align:left;overflow:hidden;isolation:isolate}
 .opts button::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(236,232,223,.12),rgba(236,232,223,.02));transform:scaleX(0);transform-origin:0 50%;transition:transform .45s cubic-bezier(.2,.8,.2,1)}
@@ -229,8 +233,11 @@ html.demo .hook .skip,html.demo .hook .bar{display:none}
       <ul class="opts fade"></ul>
     </div>
   </section>
+
+  <footer class="credit">
+    <p>Неофициальный концепт Nekuro Core, не связан с АО «АвтоВАЗ». 3D-модель: <a href="https://sketchfab.com/3d-models/lada-vesta-sw-ng-74d0168d94fd486889f93e7f0c6cd264" target="_blank" rel="noopener">«Lada Vesta SW NG», S.K., Sketchfab</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; материалы изменены</p>
+  </footer>
 </main>
-<!-- 3D-модель: «Lada Vesta SW NG» by S.K. (sketchfab.com/3d-models/lada-vesta-sw-ng-74d0168d94fd486889f93e7f0c6cd264), CC BY 4.0; материалы изменены, номер заменён. -->
 <script type="module" src="app.js"></script>
 </body>
 </html>

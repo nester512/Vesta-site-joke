@@ -4,6 +4,7 @@
 !/README.md
 !/site/
 !/render/
+!/.github/
 
 render/node_modules/
 render/out/

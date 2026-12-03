@@ -13,8 +13,10 @@ import path from 'node:path';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(HERE, 'out');
-const W = 1920, H = 1080, FPS = 60, DSF = 2;          // рисуем в 4K и ужимаем до 1080p — чистые края без лесенки
+const W = Number(process.env.W) || 1920, H = Number(process.env.H) || 1080, FPS = 60, DSF = 2;          // рисуем в 4K и ужимаем до 1080p — чистые края без лесенки
 const MAX = Number(process.argv[2]) || Infinity;
+// SHOTS=2.4,5.2 — без видео, только PNG в этих секундах демо (out/shots/), например для обложки: W=1600 H=1000 SHOTS=...
+const SHOTS = (process.env.SHOTS || '').split(',').filter(Boolean).map(Number).sort((a, b) => a - b);
 const CAMLOG = !!process.env.CAMLOG;                 // CAMLOG=1 — без съёмки, только угол камеры по кадрам (out/cam.json) для проверки плавности
 const URL = process.env.URL || 'http://localhost:5173/?demo&nohook&render' + (CAMLOG ? '&debug' : '');
 mkdirSync(OUT, { recursive: true });
@@ -75,17 +77,29 @@ const gl = await page.evaluate(() => { const c = document.createElement('canvas'
 console.log('GPU:', gl);
 await page.evaluate(() => { window.__vt.start(); window.__startDemo(); });
 
-const video = path.join(OUT, CAMLOG ? 'camlog_tmp.mp4' : 'demo_frames.mp4');
+const video = path.join(OUT, CAMLOG || SHOTS.length ? 'tmp_frames.mp4' : 'demo_frames.mp4');
+if (SHOTS.length) mkdirSync(path.join(OUT, 'shots'), { recursive: true });
 const ff = spawn('ffmpeg', ['-v', 'error', '-y', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'mjpeg', '-i', '-',
   '-vf', `scale=${W}:${H}:flags=lanczos`, '-c:v', 'libx264', '-preset', 'slow', '-crf', '14', '-pix_fmt', 'yuv420p', '-r', String(FPS), video],
   { stdio: ['pipe', 'inherit', 'inherit'] });
 const cdp = await page.context().newCDPSession(page);
+// снимок через CDP сбрасывает эмуляцию Playwright до размера окна (1920×993, 1×) — задаём экран заново в этой же сессии
+await cdp.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: DSF, mobile: false, screenWidth: W, screenHeight: H });
 const t0 = Date.now();
 let f = 0;
 const camlog = [];
 for (; f < MAX; f++) {
   const done = await page.evaluate(dt => window.__vt.step(dt), 1000 / FPS);
-  if (CAMLOG) camlog.push(await page.evaluate(() => { const p = window.__cam.position; return [Math.atan2(p.x, p.z), Math.hypot(p.x, p.z), p.y, ...(window.__dbg || [])]; }));
+  if (SHOTS.length) {
+    if (SHOTS[0] <= f / FPS) {
+      const t = SHOTS.shift();
+      if (process.env.NOCURSOR) await page.evaluate(() => document.querySelector('.vcur')?.style.setProperty('visibility', 'hidden'));   // NOCURSOR=1 — кадр без нарисованного курсора
+      const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' });
+      if (process.env.NOCURSOR) await page.evaluate(() => document.querySelector('.vcur')?.style.removeProperty('visibility'));
+      writeFileSync(path.join(OUT, 'shots', `shot-${t.toFixed(2)}s.png`), Buffer.from(data, 'base64'));
+      if (!SHOTS.length) { f++; break; }
+    }
+  } else if (CAMLOG) camlog.push(await page.evaluate(() => { const p = window.__cam.position; return [Math.atan2(p.x, p.z), Math.hypot(p.x, p.z), p.y, ...(window.__dbg || [])]; }));
   else {
     const { data } = await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 93, optimizeForSpeed: true });
     if (!ff.stdin.write(Buffer.from(data, 'base64'))) await new Promise(r => ff.stdin.once('drain', r));
@@ -97,7 +111,7 @@ const { cues, vt0 } = await page.evaluate(() => ({ cues: window.__cues || [], vt
 // время фразы — от первого кадра (кадр 0 снят после первого шага)
 const timeline = { fps: FPS, frames: f, duration: f / FPS, cues: cues.map(c => ({ src: c.src, at: +((c.t - vt0 - 1000 / FPS) / 1000).toFixed(3) })) };
 if (CAMLOG) writeFileSync(path.join(OUT, 'cam.json'), JSON.stringify(camlog));
-else writeFileSync(path.join(OUT, 'timeline.json'), JSON.stringify(timeline, null, 2));
+else if (!process.env.SHOTS) writeFileSync(path.join(OUT, 'timeline.json'), JSON.stringify(timeline, null, 2));
 ff.stdin.end();
 await new Promise(r => ff.on('close', r));
 await browser.close();
